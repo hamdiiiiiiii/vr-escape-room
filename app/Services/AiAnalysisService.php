@@ -32,6 +32,7 @@ class AiAnalysisService
                 ->post(config('services.anthropic.url'), [
                     'model' => $model,
                     'max_tokens' => 600,
+                    'thinking' => ['type' => 'disabled'],
                     'system' => $this->systemPrompt(),
                     'messages' => [
                         ['role' => 'user', 'content' => json_encode($summary)],
@@ -44,7 +45,7 @@ class AiAnalysisService
                 return null;
             }
 
-            $text = $response->json('content.0.text');
+            $text = collect($response->json('content', []))->firstWhere('type', 'text')['text'] ?? null;
 
             return $this->validate($text, $summary);
         } catch (Throwable $e) {

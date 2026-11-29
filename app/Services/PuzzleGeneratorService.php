@@ -64,6 +64,7 @@ class PuzzleGeneratorService
                 ->post(config('services.anthropic.url'), [
                     'model' => config('services.anthropic.model'),
                     'max_tokens' => 1200,
+                    'thinking' => ['type' => 'disabled'],
                     'system' => $this->systemPrompt(),
                     'messages' => [['role' => 'user', 'content' => json_encode($request)]],
                 ]);
@@ -74,7 +75,7 @@ class PuzzleGeneratorService
                 return null;
             }
 
-            $puzzle = $this->validate($response->json('content.0.text'), $concept, $type);
+            $puzzle = $this->validate(collect($response->json('content', []))->firstWhere('type', 'text')['text'] ?? null, $concept, $type);
         } catch (Throwable $e) {
             Log::warning('AI puzzle generation error: '.$e->getMessage());
 

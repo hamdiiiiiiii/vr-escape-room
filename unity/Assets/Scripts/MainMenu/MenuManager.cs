@@ -25,6 +25,12 @@ public class MenuManager : MonoBehaviour
     public Button howToBack;
     public Button settingsBack;
 
+    // NEW: Choose Your Character (the avatar list inside this panel is built by the avatar teammate)
+    [Header("Character")]
+    public CanvasGroup characterGroup;
+    public Button characterButton;
+    public Button characterBack;
+
     [Header("Feedback")]
     public TMP_Text toastText;
 
@@ -53,9 +59,17 @@ public class MenuManager : MonoBehaviour
         Hook(howToBack, () => Show(mainGroup));
         Hook(settingsBack, () => Show(mainGroup));
 
+        // NEW: character button and its back button
+        Hook(characterButton, () => Show(characterGroup));
+        Hook(characterBack, () => Show(mainGroup));
+
         SetGroup(mainGroup, true, 1f);
         SetGroup(howToGroup, false, 0f);
         SetGroup(settingsGroup, false, 0f);
+
+        // NEW: hide the character panel at the start
+        SetGroup(characterGroup, false, 0f);
+
         current = mainGroup;
         if (toastText != null) toastText.alpha = 0f;
     }

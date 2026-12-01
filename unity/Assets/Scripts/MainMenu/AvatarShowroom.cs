@@ -34,6 +34,18 @@ public class AvatarShowroom : MonoBehaviour
     public Button rotateLeftButton;
     public Button rotateRightButton;
     public TMP_InputField nameInput;
+    public Button navPlayButton, navSettingsButton, navBackButton;   // top bar: PLAY = join, SETTINGS, BACK
+    public TMP_Text playerRowName;          // PLAYERS list: your name
+    public Image playerRowTeam;             // PLAYERS list: your team color
+    public Vector3 layoutPivot;             // where the layout was built (the player's spot)
+    public float layoutYaw;                 // the direction it was built facing
+    public Button joinButton;               // JOIN GAME: saves, then opens the facility like ENTER THE FACILITY
+    public Button[] teamButtons;            // team color swatches
+    public GameObject[] teamBorders;        // white border on the chosen swatch
+
+    [Header("Panel swipe-in")]
+    public Transform panelRoot;             // the whole right-hand panel (it slides in from the right)
+    public float slideDistance = 2.4f;
 
     [Header("Look and timing")]
     public Color glowColor = new Color(6f, 2.5f, 0.2f, 1f);
@@ -47,6 +59,19 @@ public class AvatarShowroom : MonoBehaviour
     public float swapSeconds = 0.3f;
     public string[] hideWhileOpen = { "TitleGroup", "LeftShade" };
 
+    // ring colors for the five team colors: blue, amber, green, purple, red
+    static readonly Color[] RingColors =
+    {
+        new Color(0.15f, 0.55f, 1.80f, 1f),
+        new Color(1.90f, 0.65f, 0.05f, 1f),
+        new Color(0.20f, 1.60f, 0.40f, 1f),
+        new Color(1.00f, 0.30f, 1.80f, 1f),
+        new Color(1.80f, 0.15f, 0.15f, 1f),
+    };
+
+    int pendingTeam;
+    Vector3 panelBasePos;
+    Vector3 panelSlideDir = Vector3.right;
     bool isOpen;
     bool dimApplied;
     float power;
@@ -70,6 +95,7 @@ public class AvatarShowroom : MonoBehaviour
     void Awake()
     {
         if (visuals != null) visuals.SetActive(false);
+        if (panelRoot != null) { panelBasePos = panelRoot.position; panelSlideDir = panelRoot.right; }
         SetPower(0f);
 
         if (cards != null)
@@ -85,6 +111,18 @@ public class AvatarShowroom : MonoBehaviour
         AddClick(backButton, Back);
         AddClick(rotateLeftButton, () => Rotate(-1));
         AddClick(rotateRightButton, () => Rotate(1));
+        AddClick(joinButton, Join);
+        AddClick(navPlayButton, Join);
+        AddClick(navBackButton, Back);
+        AddClick(navSettingsButton, () => { MenuManager mm = MenuManager.Instance; if (mm != null && mm.settingsGroup != null) mm.Show(mm.settingsGroup); });
+        if (teamButtons != null)
+        {
+            for (int t = 0; t < teamButtons.Length; t++)
+            {
+                int teamIndex = t;
+                AddClick(teamButtons[t], () => PickTeam(teamIndex));
+            }
+        }
 
         if (nameInput != null)
         {
@@ -134,6 +172,7 @@ public class AvatarShowroom : MonoBehaviour
     {
         isOpen = true;
         pending = AvatarSelection.Index;
+        pendingTeam = AvatarSelection.TeamColorIndex;
         offsetYaw = 0f;
         targetOffset = 0f;
         swapFactor = 1f;
@@ -150,8 +189,10 @@ public class AvatarShowroom : MonoBehaviour
             }
         }
 
+        PlaceInFront();
         if (visuals != null) visuals.SetActive(true);
         RefreshCards();
+        RefreshTeam();
         HideMenuDecor(true);
         ApplyDim(true);
         SpawnAvatar(pending);
@@ -161,13 +202,36 @@ public class AvatarShowroom : MonoBehaviour
         StartPower(1f, powerOnSeconds);
     }
 
+    // Moves and turns the whole showroom so it always appears in front of where the player is looking.
+    void PlaceInFront()
+    {
+        Camera cam = Camera.main;
+        if (cam == null) return;
+        Vector3 f = cam.transform.forward;
+        f.y = 0f;
+        if (f.sqrMagnitude < 0.01f) return;
+        f.Normalize();
+        float yaw = Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg;
+        Vector3 head = cam.transform.position;
+        head.y = layoutPivot.y;
+
+        if (panelRoot != null) panelRoot.position = panelBasePos;
+        transform.position += head - layoutPivot;
+        layoutPivot = head;
+        transform.RotateAround(layoutPivot, Vector3.up, Mathf.DeltaAngle(layoutYaw, yaw));
+        layoutYaw = yaw;
+        if (panelRoot != null) { panelBasePos = panelRoot.position; panelSlideDir = panelRoot.right; }
+        SetPower(power);
+    }
+
     void Close()
     {
         isOpen = false;
         DisableBackAction();
         ApplyDim(false);
         HideMenuDecor(false);
-        pending = AvatarSelection.Index;       // anything not confirmed is dropped
+        pending = AvatarSelection.Index;       // anything not saved is dropped
+        pendingTeam = AvatarSelection.TeamColorIndex;
         StartPower(0f, powerOffSeconds);
     }
 
@@ -208,7 +272,8 @@ public class AvatarShowroom : MonoBehaviour
         if (glowRenderers != null)
         {
             if (glowBlock == null) glowBlock = new MaterialPropertyBlock();
-            Color c = glowColor * p;
+            Color ring = (pendingTeam >= 0 && pendingTeam < RingColors.Length) ? RingColors[pendingTeam] : glowColor;
+            Color c = ring * p;
             c.a = 1f;
             glowBlock.SetColor("_BaseColor", c);
             glowBlock.SetColor("_Color", c);
@@ -229,6 +294,9 @@ public class AvatarShowroom : MonoBehaviour
         }
 
         if (nameTag != null) nameTag.alpha = p;
+
+        // the panel swipes in from the right (and out to the right) together with the fade
+        if (panelRoot != null) panelRoot.position = panelBasePos + panelSlideDir * (slideDistance * (1f - p));
         ApplyAvatarScale();
     }
 
@@ -391,9 +459,11 @@ public class AvatarShowroom : MonoBehaviour
 
     void UpdateButtons()
     {
+        if (playerRowName != null) playerRowName.text = nameInput != null ? Clean(nameInput.text) : AvatarSelection.PlayerName;
+        if (playerRowTeam != null && pendingTeam >= 0 && pendingTeam < AvatarSelection.TeamColors.Length) playerRowTeam.color = AvatarSelection.TeamColors[pendingTeam];
         if (confirmButton == null) return;
         string typed = nameInput != null ? Clean(nameInput.text) : AvatarSelection.PlayerName;
-        confirmButton.interactable = pending != AvatarSelection.Index || typed != AvatarSelection.PlayerName;
+        confirmButton.interactable = pending != AvatarSelection.Index || typed != AvatarSelection.PlayerName || pendingTeam != AvatarSelection.TeamColorIndex;
     }
 
     static string Clean(string s)
@@ -402,12 +472,38 @@ public class AvatarShowroom : MonoBehaviour
         return s.Length == 0 ? AvatarSelection.DefaultPlayerName : s;
     }
 
+    // SAVE: keeps the choice, the name and the team color. Stays on this screen.
     void Confirm()
     {
         string n = nameInput != null ? nameInput.text : AvatarSelection.PlayerName;
-        AvatarSelection.Set(pending, n);
-        if (MenuManager.Instance != null) MenuManager.Instance.Toast("AVATAR SAVED: " + AvatarSelection.Name);
-        ReturnToMenu();
+        AvatarSelection.Set(pending, n, pendingTeam);
+        if (nameInput != null) nameInput.SetTextWithoutNotify(AvatarSelection.PlayerName);
+        UpdateButtons();
+        if (MenuManager.Instance != null) MenuManager.Instance.Toast("SAVED: " + AvatarSelection.Name);
+    }
+
+    // JOIN GAME: saves, then does exactly what ENTER THE FACILITY does in the menu.
+    void Join()
+    {
+        string n = nameInput != null ? nameInput.text : AvatarSelection.PlayerName;
+        AvatarSelection.Set(pending, n, pendingTeam);
+        if (MenuManager.Instance != null) MenuManager.Instance.EnterFacility();
+    }
+
+    void PickTeam(int t)
+    {
+        if (!isOpen || t < 0 || t >= AvatarSelection.TeamColors.Length) return;
+        pendingTeam = t;
+        RefreshTeam();
+        UpdateButtons();
+        SetPower(power);                      // repaints the dais rings in the new color
+    }
+
+    void RefreshTeam()
+    {
+        if (teamBorders == null) return;
+        for (int i = 0; i < teamBorders.Length; i++)
+            if (teamBorders[i] != null) teamBorders[i].SetActive(i == pendingTeam);
     }
 
     void Back()

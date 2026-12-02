@@ -73,9 +73,10 @@ Request
 }
 ```
 - `attempts` 1 to 3. `hintsUsed` 0 to 2. `timeSeconds` 0 or more.
+- `answer` (recommended): the player's final answer. The server checks it against the answer key and decides `solved` itself, so a modified game cannot cheat. Observation puzzles: the line number (`3`) or `{"buggyLineNumber": 3}`. Assembly puzzles: `{"input": 10, "expectedOutput": "UNLOCK"}`.
 - `wrongAnswers` is optional, at most 3, same format as in `hint`. Send every wrong answer the player tried. It feeds the mistake advice and the learner model.
 
-Reply 201: `{ "puzzleId": "puzzle-obs-01", "score": 35 }`.
+Reply 201: `{ "puzzleId": "puzzle-obs-01", "score": 35, "solved": true, "verified": true }`. `solved` is the server's verdict when `answer` was sent.
 The server computes the score: attempt 1 = 100, attempt 2 = 70, attempt 3 = 40, unsolved = 0, and one or more hints halve it. Unity should show this number, not compute its own.
 
 Errors: 403, 404, 409 (session not in progress), 422.

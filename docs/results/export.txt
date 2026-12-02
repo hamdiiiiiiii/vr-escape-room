@@ -1,0 +1,9 @@
+Files written to C:\Users\hatem\vr-escape-room-web\storage\app/evaluation
+  puzzle_results.csv: 20 rows
+  learning_gain.csv:  5 students
+
+Headline numbers
+Students: 5, with at least one finished session: 5
+Average score gain, first to last session (5 students with 2+ sessions): -10.0 points
+Results with recorded wrong answers: 0 of 20
+AI puzzles: 0 approved, 0 rejected, 0 pending. Instructor approval rate: n/a

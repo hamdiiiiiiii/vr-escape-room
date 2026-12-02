@@ -125,7 +125,7 @@ class ClassBriefingService
                 return null;
             }
 
-            $text = collect($response->json('content', []))->firstWhere('type', 'text')['text'] ?? null;
+            $text = $this->clean(collect($response->json('content', []))->firstWhere('type', 'text')['text'] ?? null);
         } catch (Throwable $e) {
             Log::warning('AI class briefing error: '.$e->getMessage());
 

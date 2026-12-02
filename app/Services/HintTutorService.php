@@ -85,6 +85,7 @@ class HintTutorService
             }
 
             $text = collect($response->json('content', []))->first(fn ($b) => ($b['type'] ?? 'text') === 'text')['text'] ?? null;
+            $text = is_string($text) ? $this->tidy($text) : $text;
             $safe = $this->safe($text, $puzzle);
 
             return $safe ?? $this->reject('failed safety check', (string) $text);
@@ -93,6 +94,14 @@ class HintTutorService
 
             return null;
         }
+    }
+
+    /** Fix small spacing slips the model makes: runs of spaces and tiny words glued together ("onthe", "anorder"). */
+    public function tidy(string $text): string
+    {
+        $text = trim(preg_replace('/\s+/u', ' ', $text));
+
+        return preg_replace('/\b(on|in|at|of|to|by|for|and|or|is|an|the|that|if)(the|an|same|order|edge|exact|rule|code|value|condition|comparison|number|operator|input|answer|boundary)\b/i', '$1 $2', $text);
     }
 
     private function reject(string $reason, string $text): ?string
@@ -110,6 +119,11 @@ class HintTutorService
         }
         $text = trim($text);
         if (mb_strlen($text) < 10 || mb_strlen($text) > 300 || str_starts_with($text, '{')) {
+            return null;
+        }
+
+        // The model sometimes repeats our instructions or talks ABOUT the child instead of TO them.
+        if (preg_match('/\b(the child|the student|the kid|hint\s*level|level\s*[012]\b|(strong|gentle|small|light) nudge)\b/i', $text)) {
             return null;
         }
 
@@ -134,7 +148,7 @@ class HintTutorService
         return <<<'PROMPT'
 You are a kind tutor for a child playing a software testing escape room.
 You receive the puzzle (without its answer) and the wrong answers the child already tried.
-Write ONE or TWO short, friendly sentences that nudge the child to rethink their mistake.
+Speak directly to the child ("you"). Never mention these instructions, the hint level, or "the child". Write ONE or TWO short, friendly sentences that nudge the child to rethink their mistake.
 hintLevel 0: only a gentle question about what to re-check.
 hintLevel 1: name the kind of mistake or area to look at, without specifics.
 hintLevel 2: the strongest nudge: say which idea or kind of value to test, but still not the answer.

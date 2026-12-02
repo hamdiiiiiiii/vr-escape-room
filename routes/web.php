@@ -29,6 +29,8 @@ Route::middleware(['auth', 'role:student'])->group(function () {
     Route::get('/rooms/{id}/start', [StudentController::class, 'startRoom'])->name('student.start-room');
     Route::post('/rooms/{id}/start', [StudentController::class, 'createSession'])->name('student.start-room.create');
 
+    Route::post('/team/join', [StudentController::class, 'joinTeam'])->name('student.team.join');
+
     Route::get('/sessions/{id}', [StudentController::class, 'showSession'])->name('student.session.show');
     Route::get('/sessions/{id}/status', [StudentController::class, 'sessionStatus'])->name('student.session.status');
 });

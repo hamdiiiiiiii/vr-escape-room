@@ -162,6 +162,18 @@
         </x-card>
     @endif
 
+    <!-- Join a friend's team room -->
+    <x-card class="mb-10" title="Join a team" description="A friend started a team room? Type their invite code to get your own VR code for the same room.">
+        <form method="POST" action="{{ route('student.team.join') }}" class="flex flex-wrap items-start gap-3">
+            @csrf
+            <div>
+                <x-text-input name="invite_code" value="{{ old('invite_code') }}" maxlength="12" placeholder="Invite code" autocomplete="off" class="uppercase tracking-widest" />
+                <x-input-error :messages="$errors->get('invite_code')" class="mt-2" />
+            </div>
+            <x-primary-button type="submit">Join team &rarr;</x-primary-button>
+        </form>
+    </x-card>
+
     <!-- Available Escape Rooms Section -->
     <div id="rooms" class="mb-12 scroll-mt-24">
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-5">
@@ -206,6 +218,13 @@
                             <x-primary-button type="submit" class="w-full justify-center">
                                 Start Room &rarr;
                             </x-primary-button>
+                        </form>
+                        <form method="POST" action="{{ route('student.start-room.create', $room['id']) }}" class="mt-2">
+                            @csrf
+                            <input type="hidden" name="team" value="1">
+                            <x-secondary-button type="submit" class="w-full justify-center">
+                                Start as a team of 2
+                            </x-secondary-button>
                         </form>
                     </div>
                 </x-card>

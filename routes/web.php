@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\ReportApiController;
 use App\Http\Controllers\Api\ApprovedPuzzlesApiController;
 use App\Http\Controllers\Api\StudentInsightsApiController;
+use App\Http\Controllers\AvatarController;
 use App\Http\Controllers\ClassBriefingController;
 use App\Http\Controllers\GeneratedPuzzleController;
 use App\Http\Controllers\InstructorController;
@@ -30,6 +31,11 @@ Route::middleware(['auth', 'role:student'])->group(function () {
     Route::post('/rooms/{id}/start', [StudentController::class, 'createSession'])->name('student.start-room.create');
 
     Route::post('/team/join', [StudentController::class, 'joinTeam'])->name('student.team.join');
+    Route::get('/student/avatar', [AvatarController::class, 'show'])->name('student.avatar');
+    Route::put('/student/avatar', [AvatarController::class, 'update'])->name('student.avatar.update');
+    Route::post('/student/squad/add', [AvatarController::class, 'addPlayer'])->name('student.squad.add');
+    Route::delete('/student/squad/members/{id}', [AvatarController::class, 'removePlayer'])->whereNumber('id')->name('student.squad.remove');
+    Route::post('/student/squad/leave', [AvatarController::class, 'leaveSquad'])->name('student.squad.leave');
 
     Route::get('/sessions/{id}', [StudentController::class, 'showSession'])->name('student.session.show');
     Route::get('/sessions/{id}/status', [StudentController::class, 'sessionStatus'])->name('student.session.status');
@@ -38,6 +44,8 @@ Route::middleware(['auth', 'role:student'])->group(function () {
 Route::middleware(['auth', 'role:instructor'])->group(function () {
     Route::get('/instructor/dashboard', [InstructorController::class, 'dashboard'])
         ->name('instructor.dashboard');
+    Route::get('/instructor/export/gradebook', [InstructorController::class, 'exportGradebook'])
+        ->name('instructor.export.gradebook');
     Route::get('/instructor/content-pack', [InstructorController::class, 'contentPack'])
         ->name('instructor.content-pack');
     Route::post('/instructor/class-briefing', [ClassBriefingController::class, 'write'])

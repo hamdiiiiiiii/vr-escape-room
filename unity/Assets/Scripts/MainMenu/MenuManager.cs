@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -25,6 +26,12 @@ public class MenuManager : MonoBehaviour
     public Button howToBack;
     public Button settingsBack;
 
+    // NEW: Choose Your Character (the avatar list inside this panel is built by the avatar teammate)
+    [Header("Character")]
+    public CanvasGroup characterGroup;
+    public Button characterButton;
+    public Button characterBack;
+
     [Header("Feedback")]
     public TMP_Text toastText;
 
@@ -37,6 +44,7 @@ public class MenuManager : MonoBehaviour
     public System.Action OnEnterRequested;
 
     CanvasGroup current;
+    readonly Dictionary<CanvasGroup, Vector2> homes = new Dictionary<CanvasGroup, Vector2>();
     bool switching;
     bool locked;                 // true once the player has entered the facility
     Coroutine toastRoutine;
@@ -53,9 +61,20 @@ public class MenuManager : MonoBehaviour
         Hook(howToBack, () => Show(mainGroup));
         Hook(settingsBack, () => Show(mainGroup));
 
+        // NEW: character button and its back button
+        Hook(characterButton, () => Show(characterGroup));
+        Hook(characterBack, () => Show(mainGroup));
+
+        RememberHome(mainGroup);
+        RememberHome(characterGroup);
+
         SetGroup(mainGroup, true, 1f);
         SetGroup(howToGroup, false, 0f);
         SetGroup(settingsGroup, false, 0f);
+
+        // NEW: hide the character panel at the start
+        SetGroup(characterGroup, false, 0f);
+
         current = mainGroup;
         if (toastText != null) toastText.alpha = 0f;
     }
@@ -82,6 +101,12 @@ public class MenuManager : MonoBehaviour
         else Toast("ENTER THE FACILITY: the vault sequence is added in the next stage.");
     }
 
+    // Same as pressing ENTER THE FACILITY in the menu. Used by JOIN GAME in the avatar showroom.
+    public void EnterFacility()
+    {
+        OnEnter();
+    }
+
     void OnExit()
     {
 #if UNITY_EDITOR
@@ -104,13 +129,64 @@ public class MenuManager : MonoBehaviour
     IEnumerator Switch(CanvasGroup from, CanvasGroup to)
     {
         switching = true;
-        yield return Fade(from, 1f, 0f, 0.18f);
+
+        // Opening the avatar screen: the menu swipes out to the left.
+        // Coming back from it: the menu swipes in from the left.
+        bool swipeOut = characterGroup != null && to == characterGroup;
+        bool swipeIn = characterGroup != null && from == characterGroup;
+
+        if (swipeOut) yield return Slide(from, 0f, -1f, 1f, 0f, 0.38f);
+        else yield return Fade(from, 1f, 0f, 0.18f);
         from.gameObject.SetActive(false);
+        PutHome(from);
+
         to.gameObject.SetActive(true);
-        yield return Fade(to, 0f, 1f, 0.28f);
+        if (swipeIn) yield return Slide(to, -1f, 0f, 0f, 1f, 0.4f);
+        else yield return Fade(to, 0f, 1f, 0.28f);
         SetGroup(to, true, 1f);
+        PutHome(to);
         current = to;
         switching = false;
+    }
+
+    void RememberHome(CanvasGroup g)
+    {
+        if (g == null) return;
+        homes[g] = ((RectTransform)g.transform).anchoredPosition;
+    }
+
+    void PutHome(CanvasGroup g)
+    {
+        Vector2 p;
+        if (g != null && homes.TryGetValue(g, out p))
+        {
+            RectTransform rt = (RectTransform)g.transform;
+            rt.anchoredPosition = p;
+            rt.localScale = Vector3.one;
+        }
+    }
+
+    // Slides a panel sideways while it fades. kFrom/kTo are in "panel widths" (0 = home, -1 = one width to the left).
+    IEnumerator Slide(CanvasGroup g, float kFrom, float kTo, float a, float b, float seconds)
+    {
+        g.interactable = false;
+        g.blocksRaycasts = false;
+        RectTransform rt = (RectTransform)g.transform;
+        Vector2 home;
+        if (!homes.TryGetValue(g, out home)) home = rt.anchoredPosition;
+        float distance = Mathf.Max(200f, rt.rect.width) * 0.4f;
+
+        float t = 0f;
+        while (t < seconds)
+        {
+            t += Time.unscaledDeltaTime;
+            float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / seconds));
+            g.alpha = Mathf.Lerp(a, b, k);
+            rt.anchoredPosition = home + new Vector2(Mathf.Lerp(kFrom, kTo, k) * distance, 0f);
+            yield return null;
+        }
+        g.alpha = b;
+        rt.anchoredPosition = home + new Vector2(kTo * distance, 0f);
     }
 
     IEnumerator Fade(CanvasGroup g, float a, float b, float seconds)
@@ -160,6 +236,7 @@ public class MenuManager : MonoBehaviour
         mainGroup.gameObject.SetActive(true);
         SetGroup(mainGroup, true, 1f);
         ((RectTransform)mainGroup.transform).localScale = Vector3.one;
+        PutHome(mainGroup);
         current = mainGroup;
     }
 

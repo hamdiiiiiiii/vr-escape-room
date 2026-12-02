@@ -64,13 +64,24 @@ class SessionApiController extends Controller
         $room['name'] = $session->room->name;
         $room['timeLimitSeconds'] = $session->room->time_limit_seconds;
 
-        return response()->json([
+        $payload = [
             'sessionId' => $session->id,
             'token' => $token,
             'room' => $room,
             'player' => $this->avatars->playerPayload($session->user),   // public name + avatar look for the game
             'squad' => $this->squads->payload($session->user),            // 1 to 4 players, each with public name + look
-        ]);
+        ];
+
+        // Team rooms: tell Unity who is the host (the host creates the network room).
+        if ($session->team_id !== null) {
+            $payload['team'] = [
+                'teamId' => $session->team_id,
+                'isHost' => $session->team_id === $session->id,
+                'size' => \App\Services\SessionService::TEAM_SIZE,
+            ];
+        }
+
+        return response()->json($payload);
     }
 
     public function storeResult(Request $request, int $id): JsonResponse

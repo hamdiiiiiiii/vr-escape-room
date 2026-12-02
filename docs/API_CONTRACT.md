@@ -105,3 +105,30 @@ Errors: 403, 404, 409, 422.
 3. One `results` call per puzzle, one `end` call per session.
 4. Never display `answerKey`.
 5. If the network fails, retry `results` and `end` (they are safe to repeat) and keep playing; use the written `hints` if `hint` fails.
+
+## 5. Team rooms (2 players)
+Every player has their **own session, token, code, results and report**, so calls 1 to 4 work for each player exactly as above. Teams only add three things.
+
+**How a team starts (web, not Unity).** The host presses "Start as a team of 2" on the web and gets an invite code (6 characters). The teammate logs in on the web, types the invite code under "Join a team", and gets their own 6-digit VR code for the same room. Both then type their own code at the pedestal.
+
+**verify-code reply** has an extra block for team rooms (it is missing for solo rooms):
+```json
+"team": { "teamId": 42, "isHost": true, "size": 2 }
+```
+The host's Unity creates the network room (Unity Relay). The teammate's Unity joins it.
+
+**GET /sessions/{id}/team** (token) returns who is in the team and the relay code once the host has stored it:
+```json
+{ "teamId": 42, "isHost": false, "size": 2, "relayCode": "ABC123",
+  "players": [ { "playerNumber": 1, "firstName": "Sara", "isHost": true, "status": "in_progress" },
+               { "playerNumber": 2, "firstName": "Omar", "isHost": false, "status": "in_progress" } ] }
+```
+Only first names are returned. `relayCode` is `null` until the host sets it; the teammate polls this call every 2 seconds until it appears.
+
+**PUT /sessions/{id}/team/relay-code** (token, host only)
+```json
+{ "relayCode": "ABC123" }
+```
+Letters, digits, `_` and `-`, 64 characters at most. Errors: 403 not the host, 404 not a team session, 409 session not in progress, 422 bad code.
+
+**Ending.** Each player calls `end` for their own session. One player ending does not end the other's session, and each gets their own score and report. If the host leaves early, the teammate can keep playing and ends normally.

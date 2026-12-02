@@ -12,6 +12,9 @@ class SessionService
      */
     public const CODE_LIFETIME_MINUTES = 10;
 
+    /** Players in a team room (host + teammate). */
+    public const TEAM_SIZE = 2;
+
     /**
      * Create a database-backed session for a student.
      *
@@ -22,7 +25,7 @@ class SessionService
      *     expires_at: string
      * }
      */
-    public function startSession(User $user, int $roomId): array
+    public function startSession(User $user, int $roomId, bool $team = false): array
     {
         $session = GameSession::create([
             'user_id' => $user->id,
@@ -32,12 +35,59 @@ class SessionService
             'expires_at' => now()->addMinutes(self::CODE_LIFETIME_MINUTES),
         ]);
 
+        if ($team) {
+            // The host's session id is the team id.
+            $session->update(['team_id' => $session->id, 'invite_code' => $this->generateInviteCode()]);
+        }
+
         return [
             'session_id' => $session->id,
             'code' => (string) $session->code,
             'status' => $session->status,
             'expires_at' => $session->expires_at->toIso8601String(),
+            'invite_code' => $session->invite_code,
         ];
+    }
+
+    /**
+     * A teammate joins a team room with the host's invite code and gets their
+     * own session (and their own six-digit VR code) in the same room.
+     *
+     * @return array{session_id:int}|array{error:string}
+     */
+    public function joinTeam(User $user, string $inviteCode): array
+    {
+        $invalid = ['error' => 'That invite code is not valid any more.'];
+
+        $host = GameSession::where('invite_code', strtoupper(trim($inviteCode)))->first();
+
+        $usable = $host !== null && (
+            $host->status === 'in_progress'
+            || ($host->status === 'waiting' && $host->expires_at !== null && $host->expires_at->isFuture())
+        );
+        if (! $usable) {
+            return $invalid;
+        }
+
+        $members = GameSession::where('team_id', $host->id)->get();
+
+        if ($members->contains('user_id', $user->id)) {
+            return ['error' => 'You are already in this team.'];
+        }
+        if ($members->count() >= self::TEAM_SIZE) {
+            return ['error' => 'This team is full.'];
+        }
+
+        $session = GameSession::create([
+            'user_id' => $user->id,
+            'room_id' => $host->room_id,
+            'team_id' => $host->id,
+            'code' => $this->generateUniqueCode(),
+            'status' => 'waiting',
+            'expires_at' => now()->addMinutes(self::CODE_LIFETIME_MINUTES),
+        ]);
+
+        return ['session_id' => $session->id];
     }
 
     /**
@@ -58,6 +108,9 @@ class SessionService
             'room_name' => $session->room?->name ?? 'Unknown room',
             'code' => (string) $session->code,
             'status' => $this->effectiveStatus($session),
+            'is_host' => $session->team_id !== null && $session->team_id === $session->id,
+            'invite_code' => $session->team_id === $session->id ? $session->invite_code : null,
+            'team' => $this->teamView($session),
             'created_at' => $session->created_at?->toIso8601String(),
             'expires_at' => $session->expires_at?->toIso8601String(),
         ];
@@ -120,6 +173,40 @@ class SessionService
             ])
             ->values()
             ->all();
+    }
+
+    /**
+     * First names and status of everyone in the team, or null for a solo session.
+     *
+     * @return array<int, array{name:string, is_host:bool, status:string}>|null
+     */
+    private function teamView(GameSession $session): ?array
+    {
+        if ($session->team_id === null) {
+            return null;
+        }
+
+        return GameSession::with('user')->where('team_id', $session->team_id)->orderBy('id')->get()
+            ->map(fn (GameSession $m) => [
+                'name' => explode(' ', trim($m->user->name))[0],
+                'is_host' => $m->id === $m->team_id,
+                'status' => $this->effectiveStatus($m),
+            ])->all();
+    }
+
+    /** Short invite code for teammates (no look-alike characters). */
+    private function generateInviteCode(): string
+    {
+        $alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+        do {
+            $code = '';
+            for ($i = 0; $i < 6; $i++) {
+                $code .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+            }
+        } while (GameSession::where('invite_code', $code)->exists());
+
+        return $code;
     }
 
     /**

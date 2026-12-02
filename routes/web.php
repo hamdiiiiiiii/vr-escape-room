@@ -30,6 +30,7 @@ Route::middleware(['auth', 'role:student'])->group(function () {
     Route::get('/rooms/{id}/start', [StudentController::class, 'startRoom'])->name('student.start-room');
     Route::post('/rooms/{id}/start', [StudentController::class, 'createSession'])->name('student.start-room.create');
 
+    Route::post('/team/join', [StudentController::class, 'joinTeam'])->name('student.team.join');
     Route::get('/student/avatar', [AvatarController::class, 'show'])->name('student.avatar');
     Route::put('/student/avatar', [AvatarController::class, 'update'])->name('student.avatar.update');
     Route::post('/student/squad/add', [AvatarController::class, 'addPlayer'])->name('student.squad.add');

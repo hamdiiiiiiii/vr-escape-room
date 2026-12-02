@@ -169,6 +169,24 @@
             </div>
         </x-card>
 
+        @if (!empty($session['team']))
+            <x-card title="Team room" description="Each player has their own code and their own score.">
+                @if ($session['invite_code'])
+                    <p class="text-sm text-gray-600">Give this invite code to your teammate:</p>
+                    <p class="font-mono text-3xl font-bold tracking-[.18em] text-amber-500 select-all mt-1">{{ $session['invite_code'] }}</p>
+                @endif
+                <ul class="mt-3 space-y-1 list-none p-0 m-0 text-sm text-gray-700">
+                    @foreach ($session['team'] as $player)
+                        <li>{{ $player['name'] }}@if ($player['is_host']) <span class="text-xs text-gray-500">(host)</span>@endif
+                            <span class="font-mono text-xs text-gray-500">&middot; {{ $player['status'] }}</span></li>
+                    @endforeach
+                    @if (count($session['team']) < \App\Services\SessionService::TEAM_SIZE)
+                        <li class="text-gray-500">Waiting for your teammate to join&hellip;</li>
+                    @endif
+                </ul>
+            </x-card>
+        @endif
+
         <!-- STATE 1: WAITING (Code & Countdown) -->
         <div x-show="status === 'waiting'" @if($session['status'] !== 'waiting') style="display: none;" @endif>
             <x-card class="hud-panel-hot text-center py-8 sm:py-10 overflow-hidden relative"><div class="hud-hazard absolute top-0 inset-x-0 h-3" aria-hidden="true"></div><div class="pt-3"></div>

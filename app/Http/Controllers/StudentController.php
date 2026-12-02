@@ -62,13 +62,30 @@ class StudentController extends Controller
 
         $created = $sessionService->startSession(
             $request->user(),
-            (int) $id
+            (int) $id,
+            $request->boolean('team')
         );
 
         return redirect()->route(
             'student.session.show',
             $created['session_id']
         );
+    }
+
+    /**
+     * A teammate joins a team room with the host's invite code.
+     */
+    public function joinTeam(Request $request, SessionService $sessionService): RedirectResponse
+    {
+        $data = $request->validate(['invite_code' => ['required', 'string', 'max:12']]);
+
+        $result = $sessionService->joinTeam($request->user(), $data['invite_code']);
+
+        if (isset($result['error'])) {
+            return back()->withErrors(['invite_code' => $result['error']])->withInput();
+        }
+
+        return redirect()->route('student.session.show', $result['session_id']);
     }
 
     /**

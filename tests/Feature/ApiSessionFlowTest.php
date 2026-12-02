@@ -58,6 +58,41 @@ class ApiSessionFlowTest extends TestCase
         ], $override);
     }
 
+    public function test_verify_code_rejects_a_code_for_another_room_and_keeps_it_usable(): void
+    {
+        $user = User::factory()->create(['role' => 'student']);
+        $session = GameSession::create([
+            'user_id' => $user->id,
+            'room_id' => $this->room->id,
+            'code' => '004212',
+            'status' => 'waiting',
+            'expires_at' => now()->addMinutes(10),
+        ]);
+
+        $this->postJson('/api/sessions/verify-code', ['code' => '004212', 'roomId' => $this->room->id + 99])
+            ->assertStatus(409)
+            ->assertJsonPath('expectedRoomId', $this->room->id);
+
+        $this->assertSame('waiting', $session->fresh()->status);
+
+        $this->postJson('/api/sessions/verify-code', ['code' => '004212', 'roomId' => $this->room->id])->assertOk();
+    }
+
+    public function test_verify_code_room_config_carries_the_answer_key_for_unity(): void
+    {
+        $room = Room::create([
+            'name' => 'Keyed Room',
+            'time_limit_seconds' => 600,
+            'config' => ['puzzles' => [['id' => 'k1', 'conceptTag' => 'x', 'answerKey' => ['buggyLineNumber' => 3]]]],
+        ]);
+        $user = User::factory()->create(['role' => 'student']);
+        GameSession::create(['user_id' => $user->id, 'room_id' => $room->id, 'code' => '004213', 'status' => 'waiting', 'expires_at' => now()->addMinutes(10)]);
+
+        $this->postJson('/api/sessions/verify-code', ['code' => '004213'])
+            ->assertOk()
+            ->assertJsonPath('room.puzzles.0.answerKey.buggyLineNumber', 3);
+    }
+
     public function test_verify_code_moves_session_to_in_progress_and_is_single_use(): void
     {
         $user = User::factory()->create(['role' => 'student']);

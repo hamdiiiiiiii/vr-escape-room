@@ -114,6 +114,7 @@ class ClassBriefingService
                 ->post(config('services.anthropic.url'), [
                     'model' => config('services.anthropic.model'),
                     'max_tokens' => 400,
+                    'thinking' => ['type' => 'disabled'],
                     'system' => $this->systemPrompt(),
                     'messages' => [['role' => 'user', 'content' => json_encode($facts)]],
                 ]);
@@ -124,7 +125,7 @@ class ClassBriefingService
                 return null;
             }
 
-            $text = $this->clean($response->json('content.0.text'));
+            $text = $this->clean(collect($response->json('content', []))->firstWhere('type', 'text')['text'] ?? null);
         } catch (Throwable $e) {
             Log::warning('AI class briefing error: '.$e->getMessage());
 

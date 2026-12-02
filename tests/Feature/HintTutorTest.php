@@ -112,4 +112,16 @@ class HintTutorTest extends TestCase
         $this->ask($s, $t, ['puzzleId' => 'nope'])->assertNotFound();
         $this->ask($s, $t, ['puzzleId' => 'puzzle-obs-01', 'wrongAnswers' => [1, 2, 3, 4]])->assertStatus(422);
     }
+
+    public function test_tidy_fixes_glued_words_and_safe_blocks_echoed_instructions(): void
+    {
+        $tutor = app(\App\Services\HintTutorService::class);
+
+        $this->assertSame('Try an order of exactly 100 on the edge.', $tutor->tidy("Try  anorder of exactly 100 onthe edge."));
+        $this->assertSame('The area is fine.', $tutor->tidy('The area is fine.'));
+
+        $this->assertNull($tutor->safe("Here's a strong nudge: look at the condition again.", []));
+        $this->assertNull($tutor->safe('The child has tried the wrong comparison, so think again.', []));
+        $this->assertNotNull($tutor->safe('Look at the comparison: does it treat exactly 100 like the rule does?', []));
+    }
 }

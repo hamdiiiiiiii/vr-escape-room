@@ -1,0 +1,11 @@
+Simulated 1000 students, 4 concepts, 12 puzzles each (seed 7).
++----------+-----------------------+-----------------------+---------------------------------+
+| Policy   | Concepts known at end | Students who know all | Puzzles spent on known concepts |
++----------+-----------------------+-----------------------+---------------------------------+
+| fixed    | 52.4%                 | 7.3%                  | 34.6%                           |
+| random   | 49.7%                 | 5.4%                  | 37.3%                           |
+| adaptive | 56.8%                 | 12.7%                 | 23.9%                           |
++----------+-----------------------+-----------------------+---------------------------------+
+Adaptive minus fixed: +4.4 points of concepts known (95% CI +2.6 to +6.2).
+Adaptive minus random: +7.1 points of concepts known (95% CI +5.3 to +8.9).
+Simulation only: it shows the mechanism, not real learning. Use the pilot for real evidence.

@@ -25,6 +25,8 @@ class SessionApiController extends Controller
     {
         $data = $request->validate([
             'code' => ['required', 'string', 'regex:/^\d{6}$/'],
+            // The room the player stands at (the pedestal in the lab hub). Optional for now.
+            'roomId' => ['sometimes', 'nullable', 'integer'],
         ]);
 
         $session = GameSession::with('room', 'user')
@@ -38,6 +40,14 @@ class SessionApiController extends Controller
 
         if (now()->greaterThanOrEqualTo($session->expires_at)) {
             return response()->json(['message' => 'Code expired.'], 410);
+        }
+
+        // A code made for another room must not open this one, and is not used up.
+        if (isset($data['roomId']) && (int) $data['roomId'] !== (int) $session->room_id) {
+            return response()->json([
+                'message' => 'This code is for a different room.',
+                'expectedRoomId' => $session->room_id,
+            ], 409);
         }
 
         // Single use: move to in_progress and clear the code

@@ -6,7 +6,7 @@ public class TestingPanel : MonoBehaviour
     [SerializeField] private SimpleKeypad _keypad;
     [SerializeField] private TMPro.TMP_FontAsset _font;
     [SerializeField] private Vector3 _localOffset = new Vector3(-600f, 0f, 0f);
-    private Transform _ui;
+    [SerializeField] private Transform _ui;
     private TMPro.TMP_Text _pinDisplay, _expectedBox, _actualBox, _feedback, _log, _doorCode;
     private UnityEngine.UI.Button _run, _pass, _fail, _reset;
     private readonly List<UnityEngine.UI.Button> _inputButtons = new List<UnityEngine.UI.Button>();
@@ -21,15 +21,75 @@ public class TestingPanel : MonoBehaviour
 
     private void Start()
     {
-        BuildUI();
+        if (_ui == null) BuildUI();
+        BindUI();
         _code = Random.Range(100000, 1000000).ToString("D6");
         _keypad.SetCode(_code);
         ResetSystem();
         Reveal();
     }
 
-    private void BuildUI()
+    private void BindUI()
     {
+        foreach (var text in _ui.GetComponentsInChildren<TMPro.TMP_Text>(true))
+        {
+            switch (text.name)
+            {
+                case "PIN": _pinDisplay = text; break;
+                case "Expected": _expectedBox = text; break;
+                case "Actual": _actualBox = text; break;
+                case "Feedback": _feedback = text; break;
+                case "TestLog": _log = text; break;
+                case "DoorCode": _doorCode = text; break;
+            }
+        }
+        Transform overlay = null;
+        foreach (var child in _ui.GetComponentsInChildren<Transform>(true))
+            if (child.name == "HintOverlay") overlay = child;
+        var buttons = _ui.GetComponentsInChildren<UnityEngine.UI.Button>(true);
+        UnityEngine.UI.Button close = null;
+        foreach (var button in buttons) if (button.name == "Close") close = button;
+        _inputButtons.Clear();
+        foreach (var button in buttons)
+        {
+            button.onClick.RemoveAllListeners();
+            string digit = button.name;
+            if (digit.Length == 1 && char.IsDigit(digit[0]))
+            {
+                _inputButtons.Add(button);
+                button.onClick.AddListener(() => Append(digit));
+                continue;
+            }
+            switch (button.name)
+            {
+                case "Clear": _inputButtons.Add(button); button.onClick.AddListener(Clear); break;
+                case "Run test": _run = button; button.onClick.AddListener(RunTest); break;
+                case "PASS": _pass = button; button.onClick.AddListener(() => Verdict(true)); break;
+                case "FAIL": _fail = button; button.onClick.AddListener(() => Verdict(false)); break;
+                case "Reset system": _reset = button; button.onClick.AddListener(ResetSystem); break;
+                case "Ask for a hint":
+                    button.onClick.AddListener(() =>
+                    {
+                        foreach (var control in buttons) control.interactable = control == close;
+                        overlay.gameObject.SetActive(true);
+                    });
+                    break;
+                case "Close":
+                    button.onClick.AddListener(() =>
+                    {
+                        overlay.gameObject.SetActive(false);
+                        foreach (var control in buttons) control.interactable = true;
+                        UpdateButtons();
+                    });
+                    break;
+            }
+        }
+        overlay.gameObject.SetActive(false);
+    }
+
+    public void BuildUI()
+    {
+        if (_ui != null) return;
         var root = new GameObject("TestingUI", typeof(RectTransform), typeof(Canvas),
             typeof(UnityEngine.UI.CanvasScaler), typeof(UnityEngine.UI.GraphicRaycaster),
             typeof(UnityEngine.XR.Interaction.Toolkit.UI.TrackedDeviceGraphicRaycaster));
@@ -39,13 +99,17 @@ public class TestingPanel : MonoBehaviour
         _ui.localRotation = Quaternion.Inverse(transform.rotation);
         Vector3 scale = transform.lossyScale;
         _ui.localScale = new Vector3(.001f / scale.x, .001f / scale.y, .001f / scale.z);
-        ((RectTransform)_ui).sizeDelta = new Vector2(600f, 800f);
+        var uiRect = (RectTransform)_ui;
+        // Keep the original top edge fixed when extending the panel downward.
+        uiRect.pivot = new Vector2(.5f, 1f);
+        uiRect.sizeDelta = new Vector2(600f, 880f);
+        _ui.position += _ui.up * .4f;
         var canvas = root.GetComponent<Canvas>();
         canvas.renderMode = RenderMode.WorldSpace;
         canvas.sortingOrder = 10;
         canvas.worldCamera = _keypad.GetComponent<Canvas>().worldCamera;
         root.GetComponent<UnityEngine.XR.Interaction.Toolkit.UI.TrackedDeviceGraphicRaycaster>().ignoreReversedGraphics = false;
-        Box("Background", _ui, 0, 0, 600, 800, Panel);
+        Box("Background", _ui, 0, 0, 600, 880, Panel);
         Label("Title", "REQUIREMENTS SPEC", _ui, 20, 15, 560, 42, 30);
         Label("Requirements", "R1 PIN 4721 grants access.\nR2 any other PIN is denied.\nR3 a PIN must be exactly 4 digits.\nR4 after 3 failed attempts the system locks out.", _ui, 20, 62, 560, 126, 23);
         var strip = Box("PINStrip", _ui, 20, 196, 560, 50, Key);
@@ -70,6 +134,22 @@ public class TestingPanel : MonoBehaviour
         _reset = Button("Reset system", 20, 737, 236, 46, ResetSystem);
         _doorCode = Label("DoorCode", "DOOR CODE: -- -- --", _ui, 266, 737, 314, 46, 24);
         _doorCode.color = Green;
+
+        // This entry point is independent of the PIN/verdict controls.
+        var hintButton = Button("Ask for a hint", 20, 802, 560, 56, () => { });
+        hintButton.GetComponent<UnityEngine.UI.Image>().color = new Color32(24, 67, 61, 255);
+
+        // A full-panel raycast target prevents clicks reaching tests behind the message.
+        var overlay = Box("HintOverlay", _ui, 0, 0, 600, 880, new Color(0f, 0f, 0f, .88f));
+        overlay.GetComponent<UnityEngine.UI.Image>().raycastTarget = true;
+        var card = Box("HintCard", overlay, 20, 250, 560, 300, Panel);
+        Label("HintTitle", "PUZZLE HINTS", card, 24, 20, 512, 44, 30).color = Green;
+        Label("HintMessage", "AI hints are not connected yet.\nThis feature is coming later.", card, 24, 80, 512, 110, 26);
+        var close = Button("Close", 44, 466, 512, 56, () => overlay.gameObject.SetActive(false));
+        close.transform.SetParent(overlay, false);
+        overlay.gameObject.SetActive(false);
+        hintButton.onClick.RemoveAllListeners();
+        hintButton.onClick.AddListener(() => overlay.gameObject.SetActive(true));
     }
 
     private void Append(string digit)
